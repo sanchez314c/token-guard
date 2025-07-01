@@ -1,0 +1,16 @@
+{
+  "name": "tokenguard-gui",
+  "version": "0.1.0",
+  "description": "TokenGuard Desktop — AI Token Security Monitor",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dev": "electron . --no-sandbox"
+  },
+  "author": "Jason Paul Michaels",
+  "license": "MIT",
+  "type": "commonjs",
+  "devDependencies": {
+    "electron": "^41.1.1"
+  }
+}

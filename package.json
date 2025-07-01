@@ -1,0 +1,9 @@
+{
+  "name": "tokenguard",
+  "version": "0.1.0",
+  "description": "AI API Token Security & Traffic Analyzer for Claude Code",
+  "private": true,
+  "scripts": {
+    "dev": "cd gui && npm run dev"
+  }
+}
