@@ -1,3 +1,6 @@
+> **IN PROGRESS. USE AT YOUR OWN RISK.**
+> This project is unfinished and changes without notice.
+
 # TokenGuard
 
 AI API token security and traffic analyzer. Monitors every outbound connection from your machine to AI provider endpoints, correlates with Claude Code session data, and alerts you when something doesn't look right.

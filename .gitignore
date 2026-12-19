@@ -36,3 +36,5 @@ PIPELINE_LOG.md
 IMPLEMENT.md
 TAGTEAM_REPORT.md
 *.backup.*
+.env.*
+!.env.example
