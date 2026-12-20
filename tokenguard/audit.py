@@ -55,35 +55,6 @@ def load_jsonl(path: Path) -> list[dict[str, Any]]:
     return entries
 
 
-def audit_connections(
-    data_dir: Path,
-) -> tuple[list[dict[str, Any]], defaultdict]:
-    """Analyse the connection log for alert entries.
-
-    Args:
-        data_dir: TokenGuard data directory containing ``connections.jsonl``.
-
-    Returns:
-        A ``(alerts, by_process)`` tuple where *alerts* is the list of
-        alert entries and *by_process* groups them by process identifier.
-        Returns ``([], defaultdict(...))`` when no connection data exists.
-    """
-    log_path = data_dir / "connections.jsonl"
-    entries = load_jsonl(log_path)
-
-    by_process: defaultdict = defaultdict(list)
-
-    if not entries:
-        print(f"  {C['d']}No connection data. Run 'tokenguard watch' first.{C['0']}")
-        return [], by_process
-
-    alerts = [e for e in entries if e.get("alert")]
-    for alert in alerts:
-        key = f"{alert.get('process', 'unknown')} (PID {alert.get('pid', '?')})"
-        by_process[key].append(alert)
-
-    return alerts, by_process
-
 
 def audit_traffic(data_dir: Path) -> "dict[str, Any] | None":
     """Analyse proxy traffic logs for token-volume anomalies.

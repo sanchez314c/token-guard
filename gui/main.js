@@ -1,6 +1,6 @@
 const { app, BrowserWindow, ipcMain } = require('electron');
 const path = require('path');
-const { execSync, execFileSync } = require('child_process');
+const { execFileSync } = require('child_process');
 const fs = require('fs');
 const dns = require('dns');
 const os = require('os');
@@ -31,7 +31,9 @@ function loadConfig() {
     if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
       return getDefaultConfig();
     }
-    return parsed;
+    // Merge defaults so partial configs (missing ai_endpoints, allowlist_patterns)
+    // don't leave the GUI with undefined fields — mirrors Python's {**DEFAULT_CONFIG, **user_config}.
+    return { ...getDefaultConfig(), ...parsed };
   } catch {
     return getDefaultConfig();
   }
@@ -90,7 +92,10 @@ function isAllowed(proc, cmdline, allowlist) {
 // ============================
 // CONNECTIONS (ss -tnpi) + ALERT LOGGING
 // ============================
-const seenAlertPids = new Set();
+// Key: "pid:processName" — PID alone is insufficient because PIDs are reused.
+// Using pid+processName ensures a new process that recycles a PID triggers a
+// fresh alert rather than being silently suppressed.
+const seenAlertKeys = new Set();
 
 // Hostname validation: only allow safe characters (letters, digits, dots, hyphens).
 const SAFE_HOSTNAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9.\-]{0,253}[a-zA-Z0-9]$/;
@@ -147,7 +152,7 @@ function getConnections() {
   refreshDns();
 
   try {
-    const out = execSync('ss -tnpi state established', { encoding: 'utf8', timeout: 5000 });
+    const out = execFileSync('ss', ['-tnpi', 'state', 'established'], { encoding: 'utf8', timeout: 5000 });
     const lines = out.split('\n');
 
     // Parse into connection+info pairs
@@ -216,9 +221,12 @@ function getConnections() {
 
       connections.push(conn);
 
-      // LOG ALERTS to disk so they persist
-      if (!allowed && !seenAlertPids.has(pid)) {
-        seenAlertPids.add(pid);
+      // LOG ALERTS to disk so they persist.
+      // Key on pid+processName: PIDs are recycled, so a bare pid key would
+      // suppress alerts from a new process that reused an old PID.
+      const alertKey = `${pid}:${procName}`;
+      if (!allowed && !seenAlertKeys.has(alertKey)) {
+        seenAlertKeys.add(alertKey);
         logAlert(conn);
       }
     }
@@ -243,10 +251,15 @@ const AI_PATTERNS = [
   { match: /tokenguard/i, type: 'infrastructure' },
 ];
 
+/** Shared helper: run `ps aux --no-headers` without a shell. */
+function _psAux() {
+  return execFileSync('ps', ['aux', '--no-headers'], { encoding: 'utf8', timeout: 5000 });
+}
+
 function getProcesses() {
   const processes = [];
   try {
-    const out = execSync('ps aux --no-headers', { encoding: 'utf8', timeout: 5000 });
+    const out = _psAux();
     for (const line of out.split('\n')) {
       if (!line.trim()) continue;
       const parts = line.trim().split(/\s+/);
@@ -345,17 +358,23 @@ function getSessionStats() {
         for (const f of files) allFiles.push(path.join(full, f));
       } catch { continue; }
     }
-    allFiles.sort((a, b) => {
-      try { return fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs; }
-      catch { return 0; }
-    });
+    // Pre-stat each file once so the sort comparator is pure and deterministic.
+    // Stat failures are treated as mtime=0 (sorts to end).
+    const mtimeMap = new Map();
+    for (const f of allFiles) {
+      try { mtimeMap.set(f, fs.statSync(f).mtimeMs); } catch { mtimeMap.set(f, 0); }
+    }
+    allFiles.sort((a, b) => (mtimeMap.get(b) || 0) - (mtimeMap.get(a) || 0));
     stats.totalSessions = allFiles.length;
 
     const now = Date.now();
 
     for (const file of allFiles.slice(0, 30)) {
-      let fileStat;
-      try { fileStat = fs.statSync(file); } catch { continue; }
+      // Reuse the mtime already fetched during pre-sort to avoid a redundant stat syscall.
+      const fileMtime = mtimeMap.get(file);
+      if (fileMtime === undefined || fileMtime === 0) continue;
+      // Construct a minimal stat-like object for cache comparison.
+      const fileStat = { mtimeMs: fileMtime };
 
       // Cache check
       const cached = sessionCache.get(file);
@@ -486,7 +505,7 @@ function getKillLog() {
 // ============================
 function getProxyStatus() {
   try {
-    const out = execSync('ps aux --no-headers', { encoding: 'utf8', timeout: 3000 });
+    const out = _psAux();
     for (const line of out.split('\n')) {
       if (line.includes('anthropic-gateway')) {
         const parts = line.trim().split(/\s+/);
@@ -554,7 +573,7 @@ function createWindow() {
 
 app.on('ready', async () => {
   const config = loadConfig();
-  await resolveEndpoints(config.ai_endpoints);
+  await resolveEndpoints(Array.isArray(config.ai_endpoints) ? config.ai_endpoints : []);
   setTimeout(createWindow, 300);
 });
 app.on('window-all-closed', () => app.quit());

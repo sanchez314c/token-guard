@@ -150,7 +150,10 @@ def get_connections_ss(ip_to_host: dict[str, str]) -> list[dict[str, Any]]:
             continue
 
         local = parts[3]
-        local_port = int(local.rsplit(":", 1)[1]) if ":" in local else 0
+        try:
+            local_port = int(local.rsplit(":", 1)[1]) if ":" in local else 0
+        except ValueError:
+            local_port = 0
 
         pid = 0
         proc_name = ""
@@ -363,9 +366,10 @@ def kill_process(
 
     print(f"  {C['r']}{C['B']}KILLING PID {pid} ({proc_name}) → {host}{C['0']}")
 
-    success = False
+    kill_attempted = False
     try:
         os.kill(pid, signal.SIGTERM)
+        kill_attempted = True
         time.sleep(_SIGTERM_GRACE_PERIOD)
         try:
             os.kill(pid, 0)  # Probe: raises OSError if already dead.
@@ -373,21 +377,23 @@ def kill_process(
             print(f"  {C['r']}Force killed PID {pid}{C['0']}")
         except OSError:
             pass  # Already dead after SIGTERM — expected path.
-        success = True
     except OSError as exc:
         print(f"  {C['r']}Failed to kill PID {pid}: {exc}{C['0']}")
+
+    # Final liveness check determines actual success.
+    success = False
+    try:
+        os.kill(pid, 0)
+        print(f"  {C['r']}WARNING: PID {pid} still alive after kill attempt{C['0']}")
+    except OSError:
+        if kill_attempted:
+            print(f"  {C['g']}PID {pid} terminated{C['0']}")
+            success = True
 
     if log_path is not None:
         log_kill(conn, success, log_path)
 
-    # Final liveness check.
-    try:
-        os.kill(pid, 0)
-        print(f"  {C['r']}WARNING: PID {pid} still alive after kill attempt{C['0']}")
-        return False
-    except OSError:
-        print(f"  {C['g']}PID {pid} terminated{C['0']}")
-        return True
+    return success
 
 
 def _collect_connections(ip_to_host: dict[str, str]) -> list[dict[str, Any]]:

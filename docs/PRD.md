@@ -2,7 +2,7 @@
 
 **Version**: 0.1.0
 **Author**: Jason Paul Michaels
-**Date**: 2026-04-01
+**Date**: 2026-05-04
 **Status**: Beta
 
 ---
@@ -75,7 +75,7 @@ addons/
 gui/
   package.json     — Electron app manifest, npm scripts
   main.js          — Main process: data collection, IPC handlers, window management
-  preload.js       — contextBridge exposure of getData, minimize, maximize, close
+  preload.js       — contextBridge: tokenguard.getData + electronAPI.window{Minimize,Maximize,Close}
   index.html       — Renderer: all UI panels, CSS, and JS in one file
 ```
 
@@ -312,7 +312,7 @@ Each entry in `connections.jsonl`:
   "pid": 12345,
   "process": "claude",
   "cmdline": "/path/to/claude ...",
-  "user": "user",
+  "user": "heathen-admin",
   "matched_rule": "Claude Code CLI"
 }
 ```
@@ -382,7 +382,8 @@ On first invocation, TokenGuard creates `~/.tokenguard/config.json` with default
     {"cmdline": "nero", "note": "NERO agent pool"},
     {"cmdline": "workspace-mcp", "note": "Google Workspace MCP"},
     {"cmdline": "mcp-server", "note": "MCP server"},
-    {"cmdline": "searxng", "note": "SearXNG search"}
+    {"cmdline": "searxng", "note": "SearXNG search"},
+    {"process": "electron", "cmdline": "list-forge", "note": "ListForge app"}
   ],
   "claude_projects_dir": "~/.claude/projects"
 }
@@ -397,7 +398,7 @@ On first invocation, TokenGuard creates `~/.tokenguard/config.json` with default
 | `log_max_bytes` | integer | `52428800` | Max size of connections.jsonl before rotation (50MB) |
 | `log_backup_count` | integer | `5` | Number of rotated log files to keep |
 | `ai_endpoints` | array | 14 providers | Hostnames to monitor |
-| `allowlist_patterns` | array | 7 rules | Processes/commands allowed to connect |
+| `allowlist_patterns` | array | 8 rules | Processes/commands allowed to connect |
 | `claude_projects_dir` | string | `~/.claude/projects` | Where to look for session files |
 
 ### Allowlist Rule Fields

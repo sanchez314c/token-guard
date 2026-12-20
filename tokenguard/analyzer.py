@@ -178,8 +178,21 @@ def find_sessions(projects_dir: "str | None" = None) -> list[Path]:
     if not projects_path.exists():
         return []
 
-    sessions = [jsonl for jsonl in projects_path.rglob("*.jsonl") if jsonl.stat().st_size > 0]
-    return sorted(sessions, key=lambda p: p.stat().st_mtime, reverse=True)
+    sessions = []
+    for jsonl in projects_path.rglob("*.jsonl"):
+        try:
+            if jsonl.stat().st_size > 0:
+                sessions.append(jsonl)
+        except OSError:
+            continue
+
+    def _mtime(p: Path) -> float:
+        try:
+            return p.stat().st_mtime
+        except OSError:
+            return 0.0
+
+    return sorted(sessions, key=_mtime, reverse=True)
 
 
 def display_session(
@@ -195,8 +208,9 @@ def display_session(
         models: Per-model aggregate dict returned by :func:`parse_session`.
     """
     sid = filepath.stem
-    mtime = datetime.fromtimestamp(filepath.stat().st_mtime)
-    fsize = filepath.stat().st_size
+    _st = filepath.stat()
+    mtime = datetime.fromtimestamp(_st.st_mtime)
+    fsize = _st.st_size
 
     total_in = sum(e["input"] for e in events)
     total_out = sum(e["output"] for e in events)

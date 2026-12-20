@@ -1,8 +1,10 @@
 """Tests for tokenguard.analyzer module."""
 
 import json
+from pathlib import Path
+from unittest.mock import patch
 
-from tokenguard.analyzer import bar, fmt, parse_session
+from tokenguard.analyzer import bar, find_sessions, fmt, parse_session
 
 
 class TestFmt:
@@ -175,3 +177,64 @@ class TestParseSession:
         filepath = tmp_path / "missing.jsonl"
         events, models = parse_session(filepath)
         assert events == []
+
+
+class TestFindSessions:
+    """Verify find_sessions handles race conditions and edge cases."""
+
+    def test_nonexistent_dir_returns_empty(self, tmp_path):
+        result = find_sessions(str(tmp_path / "does_not_exist"))
+        assert result == []
+
+    def test_finds_non_empty_jsonl_files(self, tmp_path):
+        proj = tmp_path / "proj"
+        proj.mkdir()
+        f = proj / "session.jsonl"
+        f.write_text('{"type": "assistant"}\n')
+        result = find_sessions(str(tmp_path))
+        assert f in result
+
+    def test_skips_empty_files(self, tmp_path):
+        proj = tmp_path / "proj"
+        proj.mkdir()
+        empty = proj / "empty.jsonl"
+        empty.write_text("")
+        result = find_sessions(str(tmp_path))
+        assert empty not in result
+
+    def test_sorted_most_recent_first(self, tmp_path):
+        proj = tmp_path / "proj"
+        proj.mkdir()
+        old = proj / "old.jsonl"
+        old.write_text('{"x":1}\n')
+        new = proj / "new.jsonl"
+        new.write_text('{"x":2}\n')
+        # Touch new to make it newer
+        import time
+        time.sleep(0.01)
+        new.touch()
+        result = find_sessions(str(tmp_path))
+        assert result[0] == new
+        assert result[1] == old
+
+    def test_stat_oserror_during_rglob_does_not_crash(self, tmp_path):
+        """A file disappearing between rglob and stat must not raise."""
+        proj = tmp_path / "proj"
+        proj.mkdir()
+        f = proj / "session.jsonl"
+        f.write_text('{"x":1}\n')
+
+        original_stat = Path.stat
+
+        def flaky_stat(self_path, **kwargs):
+            # Only fail stat on the specific .jsonl file, not on directories.
+            if self_path == f:
+                raise OSError("File vanished")
+            return original_stat(self_path, **kwargs)
+
+        with patch.object(Path, "stat", flaky_stat):
+            # Should not raise; vanished file is just excluded
+            result = find_sessions(str(tmp_path))
+        # The vanished file should not appear in results.
+        assert f not in result
+        assert isinstance(result, list)
